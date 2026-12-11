@@ -230,7 +230,8 @@ const delay = (ms, signal) =>
  * A fake `fetch` for the desktop browser.
  * Login: any username and password; `intern` gives a role without checkins.verify, `wrong`
  * as password gives 401; `reader` gives an account without the check-in permissions and
- * `nolink` an account with no linked member (the others are linked to member 7). In-room:
+ * `nolink` an account with no linked member (the others are linked to member 7); the card of
+ * `nocard` cannot be loaded. In-room:
  * `total` check-ins of today, 20 per page, cursor on the id.
  * SSE: a new check-in every `liveEveryMs`.
  */
@@ -280,6 +281,22 @@ export function createFixtureFetch({ total = 47, latencyMs = 500, liveEveryMs = 
 
     if (pathname === '/api/auth/token') {
       return json(200, { success: true, message: 'Token valid', data: account });
+    }
+    if (pathname === '/api/auth/card') {
+      // The card of the member linked to the account; `nolink` has none; `nocard` → 500 (to
+      // try Retry on "Cannot load your card").
+      if (account.username === 'nocard') return json(500, { success: false, message: 'Internal server error', data: null });
+      if (account.memberId === null) {
+        return json(404, { success: false, message: 'No member linked to this account', code: 'NO_LINKED_MEMBER', data: null });
+      }
+      return json(200, {
+        success: true,
+        message: 'Member card',
+        data: {
+          member: { registrationNumber: account.memberId, firstName: 'Rebecca', lastName: 'Tata', joinDate: '2025-03-12', photoUrl: `/uploads/members/fixture-${account.memberId}.svg` },
+          qr: { registrationNumber: account.memberId, signature: FIXTURE_SIGNATURE },
+        },
+      });
     }
     if (pathname === '/api/checkins/schedule') {
       return json(200, { success: true, message: 'Check-in schedule', data: { timezone: FIXTURE_ZONE, schedule: FIXTURE_SCHEDULE } });

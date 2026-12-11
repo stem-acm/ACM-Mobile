@@ -91,6 +91,9 @@
           <h1 class="list-title">Checked in now <span class="list-count" data-ref="count"></span></h1>
           <p class="list-slot" data-ref="slot"></p>
         </div>
+        <button class="icon-btn signout-btn mycard-btn" type="button" data-ref="myCard" aria-label="My card">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16c.5-1.5 1.6-2 3-2s2.5.5 3 2"/><path d="M14.5 10H19"/><path d="M14.5 14H18"/></svg>
+        </button>
         <button class="icon-btn signout-btn" type="button" data-ref="signOut" aria-label="Sign out">
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5"/><path d="M21 12H9"/></svg>
         </button>
@@ -279,6 +282,48 @@
       </div>
       <div class="step-actions">
         <button class="btn btn-primary btn-lg step-submit" type="button" data-ref="submit"></button>
+      </div>
+    </section>
+  </template>
+
+  <!-- "My card": the digital member card of the signed-in account (js/screens/myCard.js). -->
+  <template id="tpl-myCard">
+    <section class="screen screen-mycard">
+      <header class="app-header">
+        <button class="icon-btn step-back" type="button" data-ref="back" aria-label="Back">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        </button>
+        <h1 class="header-title">My card</h1>
+      </header>
+      <div class="mycard-body">
+        <div class="mycard-state" data-ref="loading" role="status">
+          <span class="spinner" aria-hidden="true"></span>
+        </div>
+        <div class="mycard-state" data-ref="message" hidden>
+          <div class="round-icon round-icon-grey" data-ref="messageIcon" aria-hidden="true">
+            <svg width="46" height="46" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 16c.5-1.5 1.6-2 3-2s2.5.5 3 2"/><path d="M14.5 10H19"/><path d="M14.5 14H18"/></svg>
+          </div>
+          <h2 class="mycard-state-title" data-ref="messageTitle"></h2>
+          <p class="mycard-state-text" data-ref="messageText"></p>
+          <button class="btn btn-primary btn-lg" type="button" data-ref="retry" hidden>Retry</button>
+        </div>
+        <article class="member-card" data-ref="card" hidden>
+          <div class="member-card-band">
+            <span class="member-card-org">American Corner Mahajanga</span>
+            <span class="member-card-kind">Membership card</span>
+          </div>
+          <div class="member-card-id">
+            <img class="member-card-photo" data-ref="photo" src="assets/avatar.svg" alt="">
+            <div class="member-card-text">
+              <strong class="member-card-name" data-ref="name"></strong>
+              <span class="member-card-number" data-ref="number"></span>
+              <span class="member-card-since" data-ref="since">Member since <span data-ref="sinceDate"></span></span>
+            </div>
+          </div>
+          <div class="divider"></div>
+          <div class="member-card-qr" data-ref="qr"></div>
+          <p class="member-card-hint">Show this code at the kiosk</p>
+        </article>
       </div>
     </section>
   </template>

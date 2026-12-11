@@ -104,6 +104,7 @@ test('back table of the plan (M3)', () => {
     scanner: 'list',
     checkinActivity: 'scanner',
     checkinTime: 'checkinActivity',
+    myCard: 'list',
     list: null,
     login: null,
     accessDenied: null,
@@ -111,7 +112,7 @@ test('back table of the plan (M3)', () => {
 });
 
 test('the screens of the app', () => {
-  assert.deepEqual(SCREENS, ['login', 'accessDenied', 'list', 'scanner', 'result', 'checkinActivity', 'checkinTime']);
+  assert.deepEqual(SCREENS, ['login', 'accessDenied', 'list', 'scanner', 'result', 'checkinActivity', 'checkinTime', 'myCard']);
 });
 
 test('back gives the params of backParams to the target', async () => {
@@ -168,7 +169,7 @@ test('an error in back() of a screen is reported and the back table is used', as
   assert.deepEqual(errors, ['back:scanner:menu']);
 });
 
-for (const [from, to] of [['result', 'list'], ['scanner', 'list'], ['checkinActivity', 'scanner'], ['checkinTime', 'checkinActivity']]) {
+for (const [from, to] of [['result', 'list'], ['scanner', 'list'], ['checkinActivity', 'scanner'], ['checkinTime', 'checkinActivity'], ['myCard', 'list']]) {
   test(`back from ${from} goes to ${to}`, async () => {
     const router = createRouter({ root: fakeRoot(), screens: fakeScreens([]) });
     await router.go(from);

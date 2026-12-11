@@ -6,7 +6,7 @@
 //   - back button:  the Escape key
 //   - pause/resume: document visibility
 //   - minimize:     a console message
-//   - haptics, privacy screen: no-op
+//   - haptics, privacy screen, screen brightness: no-op
 //   - token storage: sessionStorage
 //   - scanner: not available (the local build has the "simulate a scan" box)
 //   - camera: back lens only (`lensFacing: 'BACK'`), no switch
@@ -85,6 +85,26 @@ export async function enablePrivacyScreen() {
 export async function disablePrivacyScreen() {
   const PrivacyScreen = plugin('PrivacyScreen');
   if (PrivacyScreen) await PrivacyScreen.disable();
+}
+
+// ---------------------------------------------------------------- Screen brightness (My card)
+
+/**
+ * The brightness of the window of the app: 0 to 1, or -1 when the app did not change it (the
+ * brightness of the phone settings). null when it is not available (desktop browser).
+ * @returns {Promise<number|null>}
+ */
+export async function getBrightness() {
+  const ScreenBrightness = plugin('ScreenBrightness');
+  if (!ScreenBrightness) return null;
+  const { brightness } = await ScreenBrightness.getBrightness();
+  return typeof brightness === 'number' ? brightness : null;
+}
+
+/** @param {number} brightness  0 to 1; -1 gives the brightness of the phone settings back */
+export async function setBrightness(brightness) {
+  const ScreenBrightness = plugin('ScreenBrightness');
+  if (ScreenBrightness) await ScreenBrightness.setBrightness({ brightness });
 }
 
 // ---------------------------------------------------------------- Secure storage (token)

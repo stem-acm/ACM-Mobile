@@ -1,7 +1,7 @@
 // Screen 2 "Checked in now" (plan M7).
 //
-// Header "Checked in now (N)" (N = server total) and the current slot; Sign out icon (the only
-// sign-out of the app). Cards newest first; 20 per page with the cursor of the server; the next
+// Header "Checked in now (N)" (N = server total) and the current slot; "My card" icon (→ the
+// member card of the account, always shown) and Sign out icon (the only sign-out of the app). Cards newest first; 20 per page with the cursor of the server; the next
 // page loads 200 px before the bottom. Live check-ins (SSE) at the top, de-duplicated by id.
 // Pull to refresh reloads page 1. Floating "Scan badge" button → scanner.
 //
@@ -70,6 +70,7 @@ export function mount(root) {
   };
 
   refs.signOut.addEventListener('click', () => signOut());
+  refs.myCard.addEventListener('click', () => go('myCard'));
   refs.scan.addEventListener('click', () => {
     if (view.longPressed) return;
     go('scanner');

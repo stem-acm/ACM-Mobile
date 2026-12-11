@@ -10,7 +10,7 @@
 // back target (the check-in steps return to the scanner in check-in mode, or to step 1 with
 // the selection).
 
-export const SCREENS = ['login', 'accessDenied', 'list', 'scanner', 'result', 'checkinActivity', 'checkinTime'];
+export const SCREENS = ['login', 'accessDenied', 'list', 'scanner', 'result', 'checkinActivity', 'checkinTime', 'myCard'];
 
 /**
  * Where the Android back button goes from each screen. `null` = leave the app (minimize).
@@ -20,6 +20,7 @@ export const BACK_TARGETS = Object.freeze({
   scanner: 'list',
   checkinActivity: 'scanner',
   checkinTime: 'checkinActivity',
+  myCard: 'list',
   list: null,
   login: null,
   accessDenied: null,

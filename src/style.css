@@ -210,6 +210,9 @@ button {
   justify-content: center;
 }
 
+/* "My card" stays on the right with the sign-out button. */
+.mycard-btn { margin-left: auto; }
+
 .list-scroll {
   flex: 1;
   min-height: 0;
@@ -1032,6 +1035,79 @@ body.scanner-active .scan-hint {
 }
 
 .time-option.selected { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
+
+/* ------------------------------------------------------------ Screen "My card"
+   The band has the navy of the web app. The QR code is black on white with its quiet zone. */
+
+.mycard-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 16px 28px;
+}
+
+.mycard-state {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.mycard-state-title { font-size: 24px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; }
+.mycard-state-text { font-size: 16px; color: var(--text-muted); line-height: 1.45; }
+.mycard-state .btn { margin-top: 10px; }
+
+.member-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.member-card-band {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 20px;
+  background: #173F87;
+  color: #FFFFFF;
+}
+
+.member-card-org { font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.member-card-kind { font-size: 14px; font-weight: 600; color: #C5D3EE; }
+
+.member-card-id { display: flex; align-items: center; gap: 16px; padding: 20px; }
+
+.member-card-photo {
+  flex: none;
+  width: 80px;
+  height: 100px;
+  border-radius: 14px;
+  background: var(--avatar-bg);
+  object-fit: cover;
+}
+
+.member-card-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.member-card-name { font-size: 20px; font-weight: 700; line-height: 1.2; overflow-wrap: anywhere; }
+.member-card-number { font-size: 15px; font-weight: 600; }
+.member-card-since { font-size: 14px; color: var(--text-muted); }
+
+.member-card .divider { margin: 0 20px; }
+
+.member-card-qr { align-self: center; width: 232px; max-width: calc(100% - 40px); min-width: 200px; margin-top: 20px; }
+.member-card-qr svg { display: block; width: 100%; height: auto; }
+
+.member-card-hint { padding: 12px 20px 22px; text-align: center; font-size: 15px; color: var(--text-muted); }
 
 /* ------------------------------------------------------------ Fatal */
 
