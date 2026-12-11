@@ -21,6 +21,9 @@ import * as accessDenied from './screens/accessDenied.js';
 import * as list from './screens/list.js';
 import * as scanner from './screens/scanner.js';
 import * as result from './screens/result.js';
+import * as checkinActivity from './screens/checkinActivity.js';
+import * as checkinTime from './screens/checkinTime.js';
+import * as myCard from './screens/myCard.js';
 
 function fatal(message) {
   document.getElementById('fatal-text').textContent = message;
@@ -64,7 +67,7 @@ async function start() {
 
   const router = createRouter({
     root: document.getElementById('app'),
-    screens: { login, accessDenied, list, scanner, result },
+    screens: { login, accessDenied, list, scanner, result, checkinActivity, checkinTime, myCard },
   });
   setRouter(router);
 

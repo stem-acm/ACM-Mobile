@@ -4,13 +4,17 @@ import { ApiError } from '../src/js/api.js';
 import {
   LoginError,
   MESSAGES,
+  canCheckIn,
   handleAuthFailure,
+  hasCheckinPermissions,
   hasVerifyPermission,
   initAuth,
   isSessionActive,
   login,
   onSessionEnd,
   restore,
+  sessionFields,
+  sessionMemberId,
   signOut,
 } from '../src/js/auth.js';
 
@@ -145,4 +149,82 @@ test('signOut → token deleted, Login without a message', async () => {
   assert.equal(t.storage.token, null);
   assert.deepEqual(t.screens, [['login', {}]]);
   assert.equal(isSessionActive(), false);
+});
+
+// ---------------------------------------------------------------- Session fields (check-in, card)
+
+/** A user object of login and token with the linked member and the check-in permissions. */
+const linked = (memberId, permissions = {}) => ({
+  ...user(true),
+  memberId,
+  permissions: { 'checkins.verify': true, 'checkins.create': true, 'activities.view': true, ...permissions },
+});
+
+test('hasCheckinPermissions needs checkins.create and activities.view', () => {
+  assert.equal(hasCheckinPermissions(linked(7)), true);
+  assert.equal(hasCheckinPermissions(linked(7, { 'checkins.create': false })), false);
+  assert.equal(hasCheckinPermissions(linked(7, { 'activities.view': false })), false);
+  assert.equal(hasCheckinPermissions(user(true)), false);
+  assert.equal(hasCheckinPermissions(null), false);
+});
+
+test('sessionFields keeps memberId and permissions only', () => {
+  assert.deepEqual(sessionFields(linked(118)), {
+    memberId: 118,
+    permissions: { 'checkins.verify': true, 'checkins.create': true, 'activities.view': true },
+  });
+  assert.deepEqual(sessionFields({ ...user(true), memberId: null }), { memberId: null, permissions: { 'checkins.verify': true } });
+  assert.deepEqual(sessionFields(user(true)), { memberId: null, permissions: { 'checkins.verify': true } });
+  assert.deepEqual(sessionFields(null), { memberId: null, permissions: {} });
+});
+
+test('restore keeps memberId and permissions of GET /api/auth/token', async () => {
+  setup({ token: 'tok', respond: () => ({ data: linked(118) }) });
+  assert.equal(sessionMemberId(), null);
+  assert.equal(canCheckIn(), false);
+  await restore();
+  assert.equal(sessionMemberId(), 118);
+  assert.equal(canCheckIn(), true);
+});
+
+test('login keeps memberId and permissions of the user object', async () => {
+  setup({ respond: () => ({ data: { token: 'new', user: linked(null, { 'activities.view': false }) } }) });
+  await login('v', 'p');
+  assert.equal(sessionMemberId(), null);
+  assert.equal(canCheckIn(), false);
+});
+
+test('an account without the check-in permissions has no check-in feature', async () => {
+  setup({ token: 'tok', respond: () => ({ data: { ...user(true), memberId: 5 } }) });
+  await restore();
+  assert.equal(sessionMemberId(), 5);
+  assert.equal(canCheckIn(), false);
+});
+
+test('login without the verify permission keeps nothing', async () => {
+  setup({ respond: () => ({ data: { token: 'new', user: { ...linked(118), permissions: { 'checkins.create': true, 'activities.view': true } } } }) });
+  assert.equal((await login('v', 'p')).screen, 'accessDenied');
+  assert.equal(sessionMemberId(), null);
+  assert.equal(canCheckIn(), false);
+});
+
+test('restore with a network error: the account is not known, no linked member, no check-in', async () => {
+  setup({ token: 'tok', respond: fail('network') });
+  await restore();
+  assert.equal(sessionMemberId(), null);
+  assert.equal(canCheckIn(), false);
+});
+
+test('sign-out and the end of the session drop memberId and permissions', async () => {
+  setup({ token: 'tok', respond: () => ({ data: linked(118) }) });
+  await restore();
+  await signOut();
+  assert.equal(sessionMemberId(), null);
+  assert.equal(canCheckIn(), false);
+
+  setup({ token: 'tok', respond: () => ({ data: linked(118) }) });
+  await restore();
+  handleAuthFailure('unauthorized');
+  assert.equal(sessionMemberId(), null);
+  assert.equal(canCheckIn(), false);
 });

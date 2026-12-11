@@ -9,17 +9,25 @@
 // opens 4d at once, without a network call; a badge stops the scan, shows "Checking…" and is
 // sent to POST /api/checkins/verify (verify.js), then the result screen opens.
 //
+// Check-in mode (`params.mode === 'checkin'`, check-in of another member): the title is
+// "Check in a member" and the hint "Scan the badge of the member to check in"; after the
+// verification the screen is the one of checkin.js (step 1, "Own badge", or a result in
+// check-in mode). Everything else is the same.
+//
 // Local build only (APP_CONFIG.LOCAL_BUILD): the box "Local build only · simulate a scan"
-// opens each result with fixture data, without a network call.
+// opens each result with fixture data, without a network call. In check-in mode the box has
+// the outcomes of the check-in flow.
 
 import { go } from '../nav.js';
 import { api } from '../api.js';
+import { sessionMemberId } from '../auth.js';
+import { CHECKIN_MODE, isCheckinMode, scanTarget } from '../checkin.js';
 import * as native from '../native.js';
 import * as schedule from '../schedule.js';
 import { slotLabel } from '../format.js';
 import { createScanMemory, parseBadge } from '../qr.js';
 import { notABadgeParams, verifyBadge } from '../verify.js';
-import { simulatedScans } from '../fixtures.js';
+import { simulatedCheckinScans, simulatedScans } from '../fixtures.js';
 import { renderTemplate } from './dom.js';
 
 const SLOT_REFRESH_MS = 60000;
@@ -43,17 +51,28 @@ export const TEXTS = Object.freeze({
   slotLoading: 'Current slot',
   scheduleError: 'Cannot load the schedule',
   simulateTitle: 'Local build only · simulate a scan',
+  checkinTitle: 'Check in a member',
+  checkinHint: 'Scan the badge of the member to check in',
 });
+
+/** Title and camera hint of the scanner for its params (badge check, or check-in mode). */
+export function scannerTexts(params) {
+  return isCheckinMode(params)
+    ? { title: TEXTS.checkinTitle, hint: TEXTS.checkinHint }
+    : { title: 'Badge check', hint: TEXTS.hint };
+}
 
 /** The scanner memory lives as long as the app: "Scan next" does not read the same badge at once. */
 const memory = createScanMemory();
 
 let view = null;
 
-export function mount(root) {
+export function mount(root, params = {}) {
   const refs = renderTemplate(root, 'scanner');
   view = {
     refs,
+    checkin: isCheckinMode(params),
+    texts: scannerTexts(params),
     stopScan: null, // stops the running camera
     cameraSeq: 0, // a start that finishes after a stop or an unmount is cancelled
     starting: null,
@@ -64,10 +83,12 @@ export function mount(root) {
   };
   memory.setBusy(false);
 
+  refs.title.textContent = view.texts.title;
+  refs.hint.textContent = view.texts.hint;
   refs.close.addEventListener('click', () => go('list'));
   refs.torch.addEventListener('click', onTorch);
   if (window.APP_CONFIG && window.APP_CONFIG.LOCAL_BUILD === true) {
-    refs.simulateSlot.replaceWith(simulateBox());
+    refs.simulateSlot.replaceWith(simulateBox(view.checkin ? simulatedCheckinScans : simulatedScans));
   } else {
     refs.simulateSlot.remove();
   }
@@ -183,7 +204,7 @@ async function doStartCamera(v) {
     v.refs.hint.textContent = TEXTS.browserHint;
     return;
   }
-  v.refs.hint.textContent = TEXTS.hint;
+  v.refs.hint.textContent = v.texts.hint;
 
   try {
     if (!(await native.isCameraSupported())) {
@@ -273,7 +294,7 @@ export async function handleScannedText(raw, now = Date.now()) {
   memory.setBusy(true);
   if (!badge) {
     // Not an iPass badge: 4d at once, no network call.
-    await go('result', notABadgeParams());
+    await go('result', v.checkin ? { ...notABadgeParams(), mode: CHECKIN_MODE } : notABadgeParams());
     return;
   }
 
@@ -286,7 +307,8 @@ export async function handleScannedText(raw, now = Date.now()) {
   v.controller = null;
   memory.setBusy(false);
   if (params) {
-    await go('result', params);
+    const target = v.checkin ? scanTarget(params, sessionMemberId()) : { screen: 'result', params };
+    await go(target.screen, target.params);
     return;
   }
   v.refs.checking.hidden = true;
@@ -296,7 +318,7 @@ export async function handleScannedText(raw, now = Date.now()) {
 
 // ---------------------------------------------------------------- Local build
 
-function simulateBox() {
+function simulateBox(scans) {
   const box = document.createElement('div');
   box.className = 'simulate';
   const title = document.createElement('span');
@@ -304,7 +326,7 @@ function simulateBox() {
   title.textContent = TEXTS.simulateTitle;
   const grid = document.createElement('div');
   grid.className = 'simulate-grid';
-  for (const item of simulatedScans) {
+  for (const item of scans) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'simulate-btn';

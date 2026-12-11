@@ -10,18 +10,21 @@
 //
 // Global rule for calls with `auth: true`: 401 and 403 call `onAuthFailure(kind)` before the
 // error is thrown (auth.js ends the session: Login "Session expired", or screen 1b).
+// Exception: a 403 whose body carries one of the `refusalCodes` of the call (`OWN_BADGE` on a
+// check-in) is an answer for the caller, not a missing permission: the rule is not applied.
 
 export class ApiError extends Error {
   /**
    * @param {string} kind
-   * @param {{ status?: number, message?: string, data?: unknown }} [details]
+   * @param {{ status?: number, message?: string, data?: unknown, code?: string|null }} [details]
    */
-  constructor(kind, { status = 0, message = '', data = null } = {}) {
+  constructor(kind, { status = 0, message = '', data = null, code = null } = {}) {
     super(message || kind);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
     this.data = data;
+    this.code = code; // `code` of an error envelope (OWN_BADGE, NO_LINKED_MEMBER), or null
   }
 }
 
@@ -61,8 +64,8 @@ export function describeError(error) {
 }
 
 /**
- * Reads the envelope of a response body. Returns `{ data, pagination, message }`, or null
- * when the text is not the envelope.
+ * Reads the envelope of a response body. Returns `{ data, pagination, message, code }`, or
+ * null when the text is not the envelope.
  */
 export function parseEnvelope(text) {
   let body;
@@ -77,6 +80,7 @@ export function parseEnvelope(text) {
     data: body.data === undefined ? null : body.data,
     pagination: body.pagination || null,
     message: typeof body.message === 'string' ? body.message : '',
+    code: typeof body.code === 'string' ? body.code : null,
   };
 }
 
@@ -118,11 +122,20 @@ export function createApiClient({
    * @param {number} [options.timeoutMs]  0 = no timeout (streams)
    * @param {'json'|'blob'|'stream'} [options.responseType]
    * @param {AbortSignal} [options.signal]
+   * @param {string[]} [options.refusalCodes]  codes of a 403 that the caller handles itself
    */
   async function request(
     method,
     path,
-    { body, query, auth = true, timeoutMs = defaultTimeoutMs, responseType = 'json', signal } = {}
+    {
+      body,
+      query,
+      auth = true,
+      timeoutMs = defaultTimeoutMs,
+      responseType = 'json',
+      signal,
+      refusalCodes = [],
+    } = {}
   ) {
     const headers = { Accept: responseType === 'stream' ? 'text/event-stream' : 'application/json' };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -176,11 +189,14 @@ export function createApiClient({
         }
         const envelope = parseEnvelope(text);
         if (kind) {
-          if (auth && (kind === 'unauthorized' || kind === 'forbidden')) onAuthFailure(kind);
+          const code = envelope ? envelope.code : null;
+          const refusal = kind === 'forbidden' && code !== null && refusalCodes.includes(code);
+          if (auth && !refusal && (kind === 'unauthorized' || kind === 'forbidden')) onAuthFailure(kind);
           throw new ApiError(kind, {
             status: response.status,
             message: envelope ? envelope.message : '',
             data: envelope ? envelope.data : null,
+            code,
           });
         }
         if (!envelope || !envelope.success) {
