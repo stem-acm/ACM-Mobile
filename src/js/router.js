@@ -4,8 +4,13 @@
 // `pause()` and `resume()` for the app pause/resume events. `go(name, params)` calls
 // `unmount` of the old screen (stop camera, timers, listeners), empties the root, then calls
 // `mount` of the new one. Navigations run one after the other, in call order.
+//
+// Android back button: a screen may export `back()`, which returns `true` when the screen
+// used the button itself (the list closes its menu), and `backParams()`, the params of its
+// back target (the check-in steps return to the scanner in check-in mode, or to step 1 with
+// the selection).
 
-export const SCREENS = ['login', 'accessDenied', 'list', 'scanner', 'result'];
+export const SCREENS = ['login', 'accessDenied', 'list', 'scanner', 'result', 'checkinActivity', 'checkinTime'];
 
 /**
  * Where the Android back button goes from each screen. `null` = leave the app (minimize).
@@ -13,6 +18,8 @@ export const SCREENS = ['login', 'accessDenied', 'list', 'scanner', 'result'];
 export const BACK_TARGETS = Object.freeze({
   result: 'list',
   scanner: 'list',
+  checkinActivity: 'scanner',
+  checkinTime: 'checkinActivity',
   list: null,
   login: null,
   accessDenied: null,
@@ -21,7 +28,7 @@ export const BACK_TARGETS = Object.freeze({
 /**
  * @param {object} options
  * @param {{ replaceChildren(): void }} options.root  the element that holds the screen
- * @param {Record<string, { mount: Function, unmount: Function, pause?: Function, resume?: Function }>} options.screens
+ * @param {Record<string, { mount: Function, unmount: Function, pause?: Function, resume?: Function, back?: Function, backParams?: Function }>} options.screens
  * @param {(name: string, params: object) => void} [options.onChange]  called after each mount
  * @param {(error: unknown, phase: string, name: string) => void} [options.onError]
  */
@@ -71,9 +78,23 @@ export function createRouter({ root, screens, onChange = () => {}, onError = def
   async function back() {
     await queue;
     if (!current) return false;
+    const screen = screens[current.name];
+    if (screen.back) {
+      let used = false;
+      await run('back', current.name, async () => {
+        used = (await screen.back()) === true;
+      });
+      if (used) return true;
+    }
     const target = BACK_TARGETS[current.name];
     if (!target) return false;
-    await go(target);
+    let params = {};
+    if (screen.backParams) {
+      await run('back', current.name, () => {
+        params = screen.backParams() || {};
+      });
+    }
+    await go(target, params);
     return true;
   }
 

@@ -113,10 +113,28 @@
           <button class="link-btn" type="button" data-ref="footerRetry" hidden>Retry</button>
         </div>
       </div>
-      <button class="fab" type="button" data-ref="scan">
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/></svg>
-        Scan badge
-      </button>
+      <!-- "Scan badge" is a split button: the chevron (shown with the check-in permissions
+           only) and a long press open the menu above it. -->
+      <div class="fab-backdrop" data-ref="menuBackdrop" hidden></div>
+      <div class="fab-menu" data-ref="menu" role="menu" hidden>
+        <button class="fab-menu-item fab-menu-accent" type="button" role="menuitem" data-ref="menuCheckin">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="4"/><path d="M2 20c0-3.6 3.1-6 7-6 1.3 0 2.5.3 3.6.8"/><path d="M15 18l2.5 2.5L22 16"/></svg>
+          Check in a member
+        </button>
+        <button class="fab-menu-item" type="button" role="menuitem" data-ref="menuScan">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/></svg>
+          Scan badge
+        </button>
+      </div>
+      <div class="fab-split" data-ref="fab">
+        <button class="fab" type="button" data-ref="scan">
+          <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/><rect x="7" y="7" width="4" height="4"/><rect x="13" y="13" width="4" height="4"/></svg>
+          Scan badge
+        </button>
+        <button class="fab-more" type="button" data-ref="more" aria-label="More scan actions" aria-haspopup="menu" aria-expanded="false" hidden>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+      </div>
     </section>
   </template>
 
@@ -145,7 +163,7 @@
         <button class="dark-icon-btn" type="button" data-ref="close" aria-label="Close scanner">
           <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12"/><path d="M18 6L6 18"/></svg>
         </button>
-        <h1 class="scanner-title">Badge check</h1>
+        <h1 class="scanner-title" data-ref="title">Badge check</h1>
         <span class="header-spacer" aria-hidden="true"></span>
       </header>
       <div class="slot-card" data-ref="slotCard">
@@ -180,6 +198,88 @@
       <!-- The "Local build only · simulate a scan" box is added by scanner.js in the local build
            only; it is not in the DOM of the other builds. -->
       <div data-ref="simulateSlot"></div>
+    </section>
+  </template>
+
+  <!-- Check-in of another member, step 1 of 2 "Purpose of visit" (js/screens/checkinActivity.js). -->
+  <template id="tpl-checkinActivity">
+    <section class="screen screen-step">
+      <header class="app-header">
+        <button class="icon-btn step-back" type="button" data-ref="back" aria-label="Back">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        </button>
+        <h1 class="header-title">Check in</h1>
+        <span class="step-count">1 of 2</span>
+      </header>
+      <div class="step-scroll" data-ref="scroll">
+        <div class="list-notice" data-ref="notice" role="alert" hidden>
+          <span data-ref="noticeText"></span>
+        </div>
+        <section class="card step-member">
+          <img class="avatar" data-ref="photo" src="assets/avatar.svg" alt="" width="48" height="48">
+          <div class="card-id">
+            <strong class="card-name" data-ref="name"></strong>
+            <span class="card-number" data-ref="number"></span>
+          </div>
+        </section>
+        <h2 class="step-heading">Purpose of visit</h2>
+        <div class="activity-list" data-ref="activities" role="radiogroup" aria-label="Purpose of visit"></div>
+        <div class="list-state" data-ref="state" hidden>
+          <span class="spinner" data-ref="stateSpinner" aria-hidden="true"></span>
+          <p data-ref="stateText"></p>
+          <button class="link-btn" type="button" data-ref="stateRetry" hidden>Retry</button>
+        </div>
+        <div class="list-footer" data-ref="footer" role="status" hidden>
+          <span class="spinner" data-ref="footerSpinner" aria-hidden="true" hidden></span>
+          <span data-ref="footerText"></span>
+          <button class="link-btn" type="button" data-ref="footerRetry" hidden>Retry</button>
+        </div>
+      </div>
+      <div class="step-actions">
+        <button class="btn btn-primary btn-lg" type="button" data-ref="next" disabled>Next</button>
+      </div>
+    </section>
+  </template>
+
+  <!-- One activity of step 1 (filled by js/screens/checkinActivity.js). -->
+  <template id="tpl-activity">
+    <button class="activity" type="button" role="radio" aria-checked="false">
+      <span class="activity-emoji" data-ref="emoji" aria-hidden="true"></span>
+      <span class="activity-name" data-ref="name"></span>
+      <svg class="activity-check" aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+    </button>
+  </template>
+
+  <!-- Check-in of another member, step 2 of 2 "Leaving time" (js/screens/checkinTime.js). -->
+  <template id="tpl-checkinTime">
+    <section class="screen screen-step">
+      <header class="app-header">
+        <button class="icon-btn step-back" type="button" data-ref="back" aria-label="Back">
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/></svg>
+        </button>
+        <h1 class="header-title">Check in</h1>
+        <span class="step-count">2 of 2</span>
+      </header>
+      <div class="step-scroll">
+        <section class="card step-member">
+          <img class="avatar" data-ref="photo" src="assets/avatar.svg" alt="" width="48" height="48">
+          <div class="card-id">
+            <strong class="card-name" data-ref="name"></strong>
+            <span class="card-number" data-ref="activity"></span>
+          </div>
+        </section>
+        <h2 class="step-heading">Leaving time</h2>
+        <div class="time-boxes">
+          <button class="time-box" type="button" data-ref="hour" aria-label="Hour" aria-expanded="false"></button>
+          <span class="time-colon" aria-hidden="true">:</span>
+          <button class="time-box" type="button" data-ref="minute" aria-label="Minute" aria-expanded="false"></button>
+        </div>
+        <p class="time-limit" data-ref="limit"></p>
+        <div class="time-options" data-ref="options" role="listbox" hidden></div>
+      </div>
+      <div class="step-actions">
+        <button class="btn btn-primary btn-lg step-submit" type="button" data-ref="submit"></button>
+      </div>
     </section>
   </template>
 

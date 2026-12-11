@@ -367,6 +367,72 @@ button {
 
 .fab:active { filter: brightness(0.92); }
 
+/* "Scan badge" as a split button: the main part as before, and with the check-in permissions
+   (.with-more) a narrow part with a chevron on its right edge. The menu opens above it. */
+
+.fab-split {
+  position: absolute;
+  z-index: 2;
+  right: calc(20px + var(--safe-right));
+  bottom: calc(28px + var(--safe-bottom));
+  display: flex;
+  border-radius: 18px;
+  background: var(--accent);
+  box-shadow: 0 6px 18px var(--shadow);
+  -webkit-touch-callout: none;
+}
+
+.fab-split .fab { position: static; box-shadow: none; }
+.fab-split.with-more .fab { padding-right: 16px; border-radius: 18px 0 0 18px; }
+
+.fab-more {
+  width: 46px;
+  height: 60px;
+  border-radius: 0 18px 18px 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.4);
+  background: var(--accent);
+  color: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.fab-more:active { filter: brightness(0.92); }
+.fab-more svg { transition: transform 0.15s; }
+.fab-split.open .fab-more svg { transform: rotate(180deg); }
+
+.fab-backdrop { position: absolute; z-index: 1; inset: 0; }
+
+.fab-menu {
+  position: absolute;
+  z-index: 2;
+  right: calc(20px + var(--safe-right));
+  bottom: calc(98px + var(--safe-bottom));
+  min-width: 232px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  box-shadow: 0 6px 18px var(--shadow);
+  display: flex;
+  flex-direction: column;
+}
+
+.fab-menu-item {
+  min-height: 52px;
+  padding: 0 14px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.fab-menu-item:active { background: var(--bg); }
+.fab-menu-accent { color: var(--accent); }
+
 /* ------------------------------------------------------------ Shared pieces of 1, 1b, 3, 4 */
 
 .btn-lg { min-height: 56px; font-size: 17px; }
@@ -879,6 +945,93 @@ body.scanner-active .scan-hint {
 }
 
 .result-actions .btn:active { filter: brightness(0.92); }
+
+/* ------------------------------------------------------------ Check-in steps 1 and 2
+   Light screens: header, scrolling body, button fixed at the bottom. */
+
+.step-back { flex: none; display: flex; align-items: center; justify-content: center; }
+.screen-step .header-title { flex: 1; min-width: 0; }
+.step-count { flex: none; padding-right: 8px; font-size: 14px; font-weight: 600; color: var(--text-muted); }
+
+.step-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 16px;
+}
+
+.step-member { flex-direction: row; align-items: center; }
+
+.step-heading { margin: 20px 4px 12px; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+
+.step-actions {
+  flex: none;
+  padding: 12px 16px 16px;
+  background: var(--bg);
+  border-top: 1px solid var(--border);
+}
+
+.step-submit { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+.activity-list { display: flex; flex-direction: column; gap: 10px; }
+
+.activity {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+}
+
+.activity-emoji { flex: none; width: 36px; font-size: 26px; line-height: 1; text-align: center; }
+.activity-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.activity-check { flex: none; color: var(--accent); visibility: hidden; }
+
+.activity.selected { border-color: var(--accent); background: var(--accent-light); }
+.activity.selected .activity-check { visibility: visible; }
+
+.time-boxes { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 8px 0; }
+
+.time-box {
+  width: 112px;
+  height: 104px;
+  border-radius: 18px;
+  border: 1.5px solid var(--border);
+  background: var(--surface);
+  font-size: 52px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-box.open { border-color: var(--accent); background: var(--accent-light); }
+.time-colon { font-size: 44px; font-weight: 700; }
+.time-limit { margin-top: 8px; text-align: center; font-size: 14px; color: var(--text-muted); }
+
+.time-options {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.time-option {
+  min-height: 52px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.time-option.selected { border-color: var(--accent); background: var(--accent-light); color: var(--accent); }
 
 /* ------------------------------------------------------------ Fatal */
 

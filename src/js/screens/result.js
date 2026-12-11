@@ -11,14 +11,26 @@
 //
 // 4a–4d: "Scan next" → scanner, "Back to list" → list. 4e: "Retry" sends the same badge
 // again, "Back to scanner" → scanner. Only server data is shown; 4e never shows a status.
+//
+// Check-in mode (`params.mode === 'checkin'`, check-in of another member, checkin.js): the
+// first button of 4a–4d is "Check in next" and it opens the scanner in check-in mode, as
+// "Back to scanner" does; 4a has the title "Already checked in" unless the check-in was just
+// created; the Retry of 4e leads where a scan leads (step 1 for NOT_CHECKED_IN). Two more
+// variants exist in this mode only:
+//
+//   own            grey (as 4c)   "This is your badge"  name, number, "Scan your card at the kiosk."
+//   cannotCheckIn  light (as 4e)  "Cannot check in"     the member number, Retry sends the
+//                                                       same check-in again
 
 import { go } from '../nav.js';
 import { api } from '../api.js';
+import { sessionMemberId } from '../auth.js';
+import { CHECKIN_MODE, isCheckinMode, resultVariant, scanTarget, submitCheckin } from '../checkin.js';
 import { disablePrivacyScreen, enablePrivacyScreen } from '../native.js';
 import * as photos from '../photos.js';
 import { play } from '../feedback.js';
 import { dayName, memberName, slotLabel } from '../format.js';
-import { variantOf, verifyBadge } from '../verify.js';
+import { verifyBadge } from '../verify.js';
 import { renderTemplate } from './dom.js';
 
 export const TEXTS = Object.freeze({
@@ -53,6 +65,12 @@ export const TEXTS = Object.freeze({
   retry: 'Retry',
   retrying: 'Retrying…',
   backToScanner: 'Back to scanner',
+  alreadyCheckedIn: 'Already checked in',
+  checkInNext: 'Check in next',
+  ownBadge: 'This is your badge',
+  ownBadgeSubtitle: "You can't check yourself in from the app",
+  scanAtKiosk: 'Scan your card at the kiosk.',
+  cannotCheckIn: 'Cannot check in',
 });
 
 const ICONS = {
@@ -61,7 +79,15 @@ const ICONS = {
   '4c': '<svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   '4d': '<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L2.5 17.5A2 2 0 0 0 4.2 20.5h15.6a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>',
   '4e': '<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8a15 15 0 0 1 4.2-2.6"/><path d="M10.7 5.1A15 15 0 0 1 22 8.8"/><path d="M5 12.9a10 10 0 0 1 5.2-2.6"/><path d="M16.7 11a10 10 0 0 1 2.3 1.9"/><path d="M8.5 16.4a5 5 0 0 1 7 0"/><path d="M12 20h.01"/><path d="M3 3l18 18"/></svg>',
+  own: '<svg width="50" height="50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5"/><path d="M3 3l18 18"/></svg>',
 };
+
+/** The colours and the feedback of the two check-in variants are those of 4c and 4e. */
+const LOOKS = { own: '4c', cannotCheckIn: '4e' };
+
+function lookOf(variant) {
+  return LOOKS[variant] || variant;
+}
 
 const INFO_ICON =
   '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>';
@@ -93,9 +119,9 @@ export function mount(root, params = {}) {
   const refs = renderTemplate(root, 'result');
   view = { refs, params, retrying: false };
   enablePrivacyScreen().catch((error) => console.warn('result: privacy screen failed', error));
-  const variant = variantOf(params) || '4d';
+  const variant = resultVariant(params) || '4d';
   render(variant, params);
-  play(variant);
+  play(lookOf(variant));
 }
 
 export function unmount() {
@@ -106,12 +132,13 @@ export function unmount() {
 function render(variant, params) {
   const { refs } = view;
   const result = params.result || {};
-  refs.screen.dataset.variant = variant;
-  refs.icon.innerHTML = ICONS[variant];
+  const checkinMode = isCheckinMode(params);
+  refs.screen.dataset.variant = lookOf(variant);
+  refs.icon.innerHTML = ICONS[variant] || ICONS[lookOf(variant)];
   refs.card.replaceChildren();
 
   if (variant === '4a') {
-    refs.title.textContent = TEXTS.checkedIn;
+    refs.title.textContent = checkedInTitle(params);
     refs.subtitle.textContent = TEXTS.forThisSlot(slotLabel(result.slot));
     memberBlock(result.member, true);
     refs.card.append(el('div', 'divider'));
@@ -143,6 +170,16 @@ function render(variant, params) {
     const list = el('ul', 'causes');
     for (const cause of TEXTS.causes) list.append(el('li', '', cause));
     refs.card.append(list, el('div', 'divider'), el('p', 'result-note', TEXTS.contactAdmin));
+  } else if (variant === 'own') {
+    refs.title.textContent = TEXTS.ownBadge;
+    refs.subtitle.textContent = TEXTS.ownBadgeSubtitle;
+    memberBlock(params.member, false);
+    refs.card.append(el('div', 'divider'), el('p', 'result-note', TEXTS.scanAtKiosk));
+  } else if (variant === 'cannotCheckIn') {
+    refs.title.textContent = TEXTS.cannotCheckIn;
+    refs.subtitle.textContent = TEXTS.cannotVerifyText;
+    const number = params.badge ? params.badge.registrationNumber : '?';
+    refs.card.append(el('span', 'scanned-number', TEXTS.member(number)));
   } else {
     refs.title.textContent = TEXTS.cannotVerify;
     refs.subtitle.textContent = TEXTS.cannotVerifyText;
@@ -154,11 +191,15 @@ function render(variant, params) {
     );
   }
 
-  if (variant === '4e') {
+  const openScanner = checkinMode ? () => go('scanner', { mode: CHECKIN_MODE }) : () => go('scanner');
+  if (variant === 'cannotCheckIn') {
+    setButton(refs.primary, TEXTS.retry, onRetryCheckin);
+    setButton(refs.secondary, TEXTS.backToScanner, openScanner);
+  } else if (variant === '4e') {
     setButton(refs.primary, TEXTS.retry, onRetry);
-    setButton(refs.secondary, TEXTS.backToScanner, () => go('scanner'));
+    setButton(refs.secondary, TEXTS.backToScanner, openScanner);
   } else {
-    setButton(refs.primary, TEXTS.scanNext, () => go('scanner'));
+    setButton(refs.primary, checkinMode ? TEXTS.checkInNext : TEXTS.scanNext, openScanner);
     setButton(refs.secondary, TEXTS.backToList, () => go('list'));
   }
 }
@@ -232,13 +273,52 @@ async function onRetry() {
   if (view !== v) return; // left, or the 401/403 rule navigated
   v.retrying = false;
   if (params && !params.error) {
+    if (isCheckinMode(v.params)) {
+      showTarget(v, scanTarget(params, sessionMemberId()));
+      return;
+    }
     v.params = params;
-    const variant = variantOf(params);
+    const variant = resultVariant(params);
     render(variant, params);
     play(variant);
     return;
   }
   setButton(primary, TEXTS.retry, onRetry);
+}
+
+/** Check-in mode: opens the screen of `target`, or shows it here when it is a result. */
+function showTarget(v, target) {
+  if (target.screen !== 'result') {
+    go(target.screen, target.params);
+    return;
+  }
+  v.params = target.params;
+  const variant = resultVariant(target.params);
+  render(variant, target.params);
+  play(lookOf(variant));
+}
+
+/**
+ * "Cannot check in" Retry: the same check-in again. Another screen → it opens; iPass still
+ * not reached → stays, no beep.
+ */
+async function onRetryCheckin() {
+  const v = view;
+  if (!v || v.retrying) return;
+  const { checkin } = v.params;
+  if (!checkin) return;
+  v.retrying = true;
+  const { primary } = v.refs;
+  primary.disabled = true;
+  primary.replaceChildren(el('span', 'spinner spinner-light'), document.createTextNode(` ${TEXTS.retrying}`));
+  const target = await submitCheckin(api.request, checkin, sessionMemberId());
+  if (view !== v) return; // left, or the 401/403 rule navigated
+  v.retrying = false;
+  if (target && !target.params.checkinError) {
+    showTarget(v, target);
+    return;
+  }
+  setButton(primary, TEXTS.retry, onRetryCheckin);
 }
 
 /**
@@ -247,4 +327,9 @@ async function onRetry() {
  */
 export function retryVerify(request, params) {
   return verifyBadge(request, params.badge);
+}
+
+/** Title of the green screen 4a for result params (exported for the tests). */
+export function checkedInTitle(params) {
+  return isCheckinMode(params) && !params.created ? TEXTS.alreadyCheckedIn : TEXTS.checkedIn;
 }

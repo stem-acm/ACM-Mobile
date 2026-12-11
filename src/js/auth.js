@@ -4,6 +4,9 @@
 
 export const PERMISSION = 'checkins.verify';
 
+/** The check-in of another member is shown only with these two permissions. */
+export const CHECKIN_PERMISSIONS = Object.freeze(['checkins.create', 'activities.view']);
+
 /** Texts of the login and session messages (agreed texts + plan Q4 defaults). */
 export const MESSAGES = Object.freeze({
   invalid: 'Invalid username or password',
@@ -28,6 +31,7 @@ let deps = null;
 let sessionActive = false;
 let ending = null;
 let lastUser = null; // { username, role } of the last account seen, for screen 1b
+let session = null; // { memberId, permissions } of the signed-in account; memory only
 const endHooks = new Set();
 
 /**
@@ -41,6 +45,7 @@ export function initAuth({ api, storage, go }) {
   sessionActive = false;
   ending = null;
   lastUser = null;
+  session = null;
 }
 
 function need() {
@@ -51,6 +56,33 @@ function need() {
 /** True when the user object of the API has the badge check permission. */
 export function hasVerifyPermission(user) {
   return Boolean(user && user.permissions && user.permissions[PERMISSION] === true);
+}
+
+/** True when the user object of the API has the permissions of the check-in feature. */
+export function hasCheckinPermissions(user) {
+  return Boolean(
+    user && user.permissions && CHECKIN_PERMISSIONS.every((name) => user.permissions[name] === true)
+  );
+}
+
+/**
+ * The fields of the user object of login and token that the session keeps: the registration
+ * number of the linked member (`null` when the account has no link) and the permissions.
+ */
+export function sessionFields(user) {
+  const memberId = user && Number.isSafeInteger(user.memberId) ? user.memberId : null;
+  const permissions = user && user.permissions && typeof user.permissions === 'object' ? { ...user.permissions } : {};
+  return { memberId, permissions };
+}
+
+/** True when the signed-in account can check in another member. */
+export function canCheckIn() {
+  return hasCheckinPermissions(session);
+}
+
+/** The registration number of the member linked to the signed-in account, or null. */
+export function sessionMemberId() {
+  return session ? session.memberId : null;
 }
 
 /**
@@ -80,11 +112,13 @@ export function isSessionActive() {
  * Launch check. Returns the first screen: `{ screen, params }`.
  * No token → Login. Token → GET /api/auth/token: permission → list; no permission → the
  * token is dropped → 1b; 401 → Login "Session expired"; network or server error → list with
- * the token kept (the list shows "Cannot reach iPass" and Retry).
+ * the token kept (the list shows "Cannot reach iPass" and Retry; the account is then not
+ * known, so the session has no linked member and no check-in feature).
  */
 export async function restore() {
   const { api, storage } = need();
   if (!storage.getToken()) return { screen: 'login', params: {} };
+  session = null;
   sessionActive = false; // the 401/403 rule must not navigate during the launch check
   try {
     const { data } = await api.request('GET', '/api/auth/token');
@@ -93,6 +127,7 @@ export async function restore() {
       await storage.clearToken();
       return { screen: 'accessDenied', params: accessDeniedParams() };
     }
+    session = sessionFields(data);
     sessionActive = true;
     return { screen: 'list', params: {} };
   } catch (error) {
@@ -138,6 +173,7 @@ export async function login(username, password) {
   remember(data.user);
   if (!hasVerifyPermission(data.user)) return { screen: 'accessDenied', params: accessDeniedParams() };
   await storage.setToken(data.token);
+  session = sessionFields(data.user);
   sessionActive = true;
   ending = null;
   return { screen: 'list', params: {} };
@@ -151,6 +187,7 @@ export function endSession(screen = 'login', params = {}) {
   if (ending) return ending;
   const { storage, go } = need();
   sessionActive = false;
+  session = null;
   ending = (async () => {
     await storage.clearToken();
     for (const hook of endHooks) {

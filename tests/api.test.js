@@ -55,13 +55,18 @@ test('status → kind mapping of plan M4', () => {
   assert.equal(kindForStatus(503), 'server');
 });
 
-test('parseEnvelope reads success, data, pagination, message', () => {
+test('parseEnvelope reads success, data, pagination, message, code', () => {
   assert.deepEqual(parseEnvelope(envelope({ a: 1 }, { pagination: { total: 3 } })), {
     success: true,
     data: { a: 1 },
     pagination: { total: 3 },
     message: 'ok',
+    code: null,
   });
+  assert.equal(
+    parseEnvelope('{"success":false,"message":"You cannot check in your own badge","code":"OWN_BADGE","data":null}').code,
+    'OWN_BADGE'
+  );
   assert.equal(parseEnvelope('<html>proxy error</html>'), null);
   assert.equal(parseEnvelope('{"data":1}'), null);
   assert.equal(parseEnvelope(''), null);
@@ -130,6 +135,39 @@ for (const [code, kind] of [[429, 'rate_limited'], [422, 'invalid'], [404, 'inva
     assert.deepEqual(authFailures, []);
   });
 }
+
+const ownBadge = JSON.stringify({ success: false, message: 'You cannot check in your own badge', code: 'OWN_BADGE', data: null });
+
+test('the code of an error envelope is on the ApiError', async () => {
+  const { api } = client(status(404, JSON.stringify({ success: false, message: 'No member linked to this account', code: 'NO_LINKED_MEMBER', data: null })));
+  await assert.rejects(api.request('GET', '/api/auth/card'), (error) => {
+    assert.equal(error.kind, 'invalid');
+    assert.equal(error.code, 'NO_LINKED_MEMBER');
+    return true;
+  });
+  const plain = client(status(404));
+  await assert.rejects(plain.api.request('GET', '/api/x'), (error) => error.code === null);
+});
+
+test('a 403 with a refusal code of the call does not run the 401/403 rule', async () => {
+  const { api, authFailures } = client(status(403, ownBadge));
+  await assert.rejects(api.request('POST', '/api/checkins', { body: {}, refusalCodes: ['OWN_BADGE'] }), (error) => {
+    assert.equal(error.kind, 'forbidden');
+    assert.equal(error.code, 'OWN_BADGE');
+    assert.equal(error.message, 'You cannot check in your own badge');
+    return true;
+  });
+  assert.deepEqual(authFailures, []);
+});
+
+test('a 403 with a code that the call does not name, or without a code, runs the rule', async () => {
+  const named = client(status(403, ownBadge));
+  await assert.rejects(named.api.request('POST', '/api/checkins/verify', { body: {} }));
+  assert.deepEqual(named.authFailures, ['forbidden']);
+  const other = client(status(403));
+  await assert.rejects(other.api.request('POST', '/api/checkins', { body: {}, refusalCodes: ['OWN_BADGE'] }));
+  assert.deepEqual(other.authFailures, ['forbidden']);
+});
 
 test('a 5xx with an HTML body (proxy) is a server error', async () => {
   const { api } = client(status(502, '<html>Bad gateway</html>'));

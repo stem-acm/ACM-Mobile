@@ -1,8 +1,10 @@
 # iPass Badge Check (ACM-Mobile)
 
 Android app for iPass admins and volunteers. It scans the QR code of a member badge and tells
-whether the member is checked in for the current slot. The app reads only: it never creates a
-check-in (check-ins are made at the kiosk).
+whether the member is checked in for the current slot. A signed-in person can also check in
+another member from the app (purpose of visit, then leaving time, as at the kiosk). Nobody
+checks in their own badge from the app: the member linked to the account scans the card at the
+kiosk.
 
 Plain HTML/CSS/JS (no framework, no bundler) wrapped with Capacitor 6.2.1, `webDir: "src"`.
 App ID `com.stemacm.ipasscheck`, name "iPass Badge Check".
@@ -10,6 +12,17 @@ App ID `com.stemacm.ipasscheck`, name "iPass Badge Check".
 The app needs the iPass backend with the `checkins.verify` permission and the badge check API
 (stem-acm/ACM-Backend#71), and `https://localhost` in the backend's `ALLOWED_ORIGINS`
 (stem-acm/infra#25).
+
+Permissions of the role:
+
+| Permission | Needed for |
+|------------|------------|
+| `checkins.verify` | Access to the app (list, badge check). Without it: "Role not allowed". |
+| `checkins.create` and `activities.view` | Check in another member. Without both, the app only checks badges: "Scan badge" has no menu. |
+
+The check-in of another member also needs `memberId` in the user object of login and token
+(stem-acm/ACM-Backend#109), the audit log of a mobile check-in (stem-acm/ACM-Backend#110) and
+the refusal of the own badge (stem-acm/ACM-Backend#111).
 
 ## Requirements
 
@@ -119,13 +132,20 @@ For a local build on a real phone, either build with `--api http://<computer's W
 - **fixture mode** (default in the browser): a fake API (`js/fixtures.js`) answers login, launch
   check, schedule, in-room list (47 check-ins, pages of 20), photos and the live stream (a new
   check-in every 20 s). Any username and password signs in; username `intern` gives the "role
-  not allowed" screen; password `wrong` gives "Invalid username or password". Add `?fixtures=0`
+  not allowed" screen; password `wrong` gives "Invalid username or password"; username `reader`
+  gives an account without the check-in permissions and `nolink` an account with no linked
+  member (the other accounts are linked to member 7). Add `?fixtures=0`
   to the URL to use the real API of `config.js` instead (a backend with `NODE_ENV=development`
   accepts all origins);
 - verify: badge 42 → Checked in, 18 → Not checked in, 57 → No slot (with the fixture signature
   `0123456789abcdef` × 4), any other badge → Badge not recognized, 99 → HTTP 500 (to try Retry);
+- check-in: 23 activities of today (pages of 10); badge 18 → the two steps, then "Checked in",
+  and the same badge again → "Already checked in"; badge 7 (the member of the account) → "This
+  is your badge"; badge 21 → "Cannot check in" (HTTP 500 on the check-in); the activity "Old
+  workshop (inactive)" is refused by the fake API;
 - the camera is not available. With a local build config the scanner shows the "simulate a
-  scan" box; from the browser console a code can be sent with
+  scan" box (in check-in mode: the outcomes of the check-in flow); from the browser console a
+  code can be sent with
   `(await import('/js/screens/scanner.js')).handleScannedText('<QR text>')`.
 
 ## Screens
@@ -134,10 +154,14 @@ For a local build on a real phone, either build with `--api http://<computer's W
 |--------|-----------|
 | Login | iPass username and password, show-password button, error message, "Sign in". Non-production builds show the environment name. |
 | Role not allowed | Shown to a role without `checkins.verify` (interns by default). "Signed in as <username>" with the role, "Sign in with another account". |
-| Checked in now (default) | Today's check-ins still in the room, newest first: photo, name, member number, "In room", start time, purpose of visit, end time. Infinite scroll (20 per page), live updates, pull to refresh, "Scan badge" button. Only screen with the sign-out button. |
+| Checked in now (default) | Today's check-ins still in the room, newest first: photo, name, member number, "In room", start time, purpose of visit, end time. Infinite scroll (20 per page), live updates, pull to refresh, "Scan badge" button. Only screen with the sign-out button. With the check-in permissions "Scan badge" has a chevron on its right edge: the chevron, or a long press on the button, opens a menu with "Check in a member" and "Scan badge". |
 | Scanner | ✕ (back to the list) and "Badge check". Current slot card, refreshed every minute. Back camera only, continuous scan; the same QR within 3 s is ignored. A QR that is not an iPass badge gives "Badge not recognized" without a network call. Torch button when the device has a flash. Camera refused → "Open settings". |
 | Results | Checked in (green), Not checked in (red), No check-in slot now (grey), Badge not recognized (orange). Haptic and beep, no timer, screenshots blocked. Buttons "Scan next" and "Back to list"; Android back = Back to list. |
 | Cannot verify | Network error, server error, timeout or rate limit. Shows the member number only, never a guessed status. "Retry" sends the same badge again; "Back to scanner". |
+| Check in a member | The scanner with the title "Check in a member". The badge is verified first: not checked in → step 1; already checked in → the green screen "Already checked in"; the badge of the member linked to the account → "This is your badge" (grey); the other answers → the result screens above. In this flow the first button of a result is "Check in next". |
+| Check in, step 1 of 2 | "Purpose of visit": the member, then the activities of the check-in page (10 per page, the next page at the bottom of the list), one selected at a time. "Next" at the bottom. Back = the scanner in check-in mode. |
+| Check in, step 2 of 2 | "Leaving time": hour and minute boxes with the allowed values of the kiosk (after now, by 5 minutes, not after the end of the half-day of the slot), then "Check in <first name>" (`POST /api/checkins` with `source: "mobile"`). Back = step 1 with the selection kept. |
+| Cannot check in | Network error, server error, timeout or rate limit on the check-in. "Retry" sends the same check-in again; "Back to scanner". A check-in that the server refuses verifies the badge again and shows that answer. |
 
 401 on any call → Login with "Session expired"; 403 → "Role not allowed".
 
@@ -146,7 +170,7 @@ For a local build on a real phone, either build with `--api http://<computer's W
 A badge QR is `{"registrationNumber":<n>,"signature":"<HMAC-SHA256 hex of n with QR_SECRET>"}`.
 Open a member card on the web app (Cards page) and scan it with the phone;
 `GET /api/members/registration/<n>/qr-code` (permission `members.cards`) returns the same
-object. Check-ins are made on the web check-in page.
+object. Check-ins are made on the web check-in page, or from the app ("Check in a member").
 
 ## Android settings
 
@@ -180,7 +204,8 @@ scripts/              build-config.js, dev-server.js
 src/                  index.html (one <template> per screen), style.css, config.js (generated)
 src/js/               app.js, router.js, nav.js, native.js, fixtures.js, screens/*,
                       api.js, storage.js, auth.js, photos.js, schedule.js, format.js,
-                      listStore.js, sse.js, qr.js, verify.js, feedback.js
+                      listStore.js, sse.js, qr.js, verify.js, feedback.js,
+                      checkin.js, activityPages.js, leavingTime.js
 src/assets/           avatar.svg (default member photo)
 tests/                unit tests (node --test)
 android/              Capacitor Android project (committed)

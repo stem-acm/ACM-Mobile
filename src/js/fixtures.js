@@ -7,6 +7,7 @@
 // browser without a backend (`npm run dev`, see app.js for the switch).
 
 import { slotOverview } from './schedule.js';
+import { CHECKIN_MODE, cannotCheckInParams, createdParams, ownBadgeParams } from './checkin.js';
 
 const timing = {
   timezone: 'Indian/Antananarivo',
@@ -99,6 +100,29 @@ export const simulatedScans = [
   { label: 'Intern login', screen: 'accessDenied', params: { user: { username: 'intern', role: 'intern' }, simulated: true } },
 ];
 
+/** A check-in of the fixture badge, as step 2 sends it (the "Checked in" and "Cannot check in" buttons). */
+const simulatedCheckin = {
+  result: verifyResults.NOT_CHECKED_IN,
+  badge: fixtureBadge,
+  activity: { id: 3, name: 'Robotics' },
+  checkOutTime: '2026-11-20T09:00:00.000Z',
+};
+
+/**
+ * The buttons of the box when the scanner is in check-in mode: the outcomes of the check-in
+ * flow. "Step 1" opens the purpose of visit, which loads the activities from the API.
+ */
+export const simulatedCheckinScans = [
+  { label: 'Step 1', screen: 'checkinActivity', params: { result: verifyResults.NOT_CHECKED_IN, badge: fixtureBadge } },
+  { label: 'Already in', screen: 'result', params: { result: verifyResults.CHECKED_IN, badge: fixtureBadge, mode: CHECKIN_MODE } },
+  { label: 'Own badge', screen: 'result', params: ownBadgeParams(member) },
+  { label: 'No slot', screen: 'result', params: { result: verifyResults.NO_SLOT, badge: fixtureBadge, mode: CHECKIN_MODE } },
+  { label: 'Invalid', screen: 'result', params: { result: verifyResults.INVALID_BADGE, badge: fixtureBadge, mode: CHECKIN_MODE } },
+  { label: 'Offline', screen: 'result', params: { ...cannotVerify, mode: CHECKIN_MODE } },
+  { label: 'Checked in', screen: 'result', params: createdParams(simulatedCheckin, { id: 1301, checkInTime: '2026-11-20T07:30:00.000Z' }) },
+  { label: 'Cannot check in', screen: 'result', params: cannotCheckInParams(simulatedCheckin, 'network') },
+];
+
 /** One reduced item of GET /api/checkins/in-room (a user with checkins.verify only). */
 function inRoomItem(id, registrationNumber, firstName, lastName, activity, checkInTime) {
   return {
@@ -147,6 +171,24 @@ const FIRST_NAMES = ['Hery', 'Fara', 'Tiana', 'Mamy', 'Voahirana', 'Andry', 'Lal
 const LAST_NAMES = ['Rakoto', 'Andriamanana', null, 'Rasoanaivo', 'Randria', 'Rabe', 'Razafy', 'Ravelo'];
 const ACTIVITIES = [{ id: 3, name: 'Robotics' }, { id: 5, name: 'Coding club' }, { id: 7, name: 'English Club' }, { id: 9, name: 'Library' }];
 
+/** The member linked to the fixture accounts (own badge), and a badge whose check-in fails. */
+export const FIXTURE_OWN_MEMBER = 7;
+const CHECKIN_FAILS = 21;
+
+/** The activities of GET /api/activities?today=true: 23, so three pages of 10. */
+const TODAY_ACTIVITIES = [
+  ['Robotics', '🤖'], ['Coding club', '💻'], ['English Club', '🗣️'], ['Library', '📚'], ['Homework', null],
+  ['3D printing', '🖨️'], ['Chess', '♟️'], ['Board games', '🎲'], ['Movie', '🎬'], ['Music', '🎵'],
+  ['Drawing', '🎨'], ['Science lab', '🔬'], ['Maths club', null], ['Reading', '📖'], ['Debate', '🎤'],
+  ['Photography', '📷'], ['Electronics', '🔌'], ['Gardening', '🌱'], ['Old workshop (inactive)', null], ['Writing', '✍️'],
+  ['Internet', '🌐'], ['Visit', null], ['Other', '❓'],
+].map(([name, emoji], index) => ({
+  id: 101 + index,
+  name,
+  emoji,
+  isActive: !name.includes('inactive'),
+}));
+
 /** A full in-room row; every third member has no photo (default avatar). */
 function fixtureRow(id, index, checkInTime) {
   const registrationNumber = 100 + index;
@@ -187,7 +229,9 @@ const delay = (ms, signal) =>
 /**
  * A fake `fetch` for the desktop browser.
  * Login: any username and password; `intern` gives a role without checkins.verify, `wrong`
- * as password gives 401. In-room: `total` check-ins of today, 20 per page, cursor on the id.
+ * as password gives 401; `reader` gives an account without the check-in permissions and
+ * `nolink` an account with no linked member (the others are linked to member 7). In-room:
+ * `total` check-ins of today, 20 per page, cursor on the id.
  * SSE: a new check-in every `liveEveryMs`.
  */
 export function createFixtureFetch({ total = 47, latencyMs = 500, liveEveryMs = 20000 } = {}) {
@@ -198,17 +242,25 @@ export function createFixtureFetch({ total = 47, latencyMs = 500, liveEveryMs = 
   const rows = [];
   for (let i = 0; i < total; i++) rows.push(fixtureRow(1001 + i, i, now - (total - i) * 4 * 60000));
 
-  setInterval(() => {
+  // `liveEveryMs: 0`: no live check-in and no timer (the unit tests).
+  if (liveEveryMs > 0) setInterval(() => {
     const row = fixtureRow(1001 + nextIndex, nextIndex, Date.now());
     nextIndex++;
     rows.push(row);
     for (const send of listeners) send(row);
   }, liveEveryMs);
 
-  const user = (role) => ({
-    id: 1, username: role, email: `${role}@fixture.local`, role, active: true,
-    permissions: { 'checkins.verify': role !== 'intern', 'checkins.create': true },
+  const user = (role, username = role) => ({
+    id: 1, username, email: `${username}@fixture.local`, role, active: true,
+    memberId: username === 'nolink' ? null : FIXTURE_OWN_MEMBER,
+    permissions: {
+      'checkins.verify': role !== 'intern',
+      'checkins.create': username !== 'reader',
+      'activities.view': username !== 'reader',
+    },
   });
+  let account = user('volunteer'); // the account of the last login
+  const created = new Map(); // registration number → activity name of a check-in made here
 
   return async function fixtureFetch(url, init = {}) {
     const { pathname, searchParams } = new URL(url, 'http://fixture.local');
@@ -221,12 +273,13 @@ export function createFixtureFetch({ total = 47, latencyMs = 500, liveEveryMs = 
       const { username = '', password = '' } = JSON.parse(init.body || '{}');
       if (!username || !password) return json(422, { success: false, message: 'Validation failed', data: null });
       if (password === 'wrong') return json(401, { success: false, message: 'Invalid password', data: null });
-      return json(200, { success: true, message: 'User connected successfully', data: { token: FIXTURE_TOKEN, user: user(username === 'intern' ? 'intern' : 'volunteer') } });
+      account = user(username === 'intern' ? 'intern' : 'volunteer', username);
+      return json(200, { success: true, message: 'User connected successfully', data: { token: FIXTURE_TOKEN, user: account } });
     }
     if (!authorized) return json(401, { success: false, message: 'Invalid or expired token', data: null });
 
     if (pathname === '/api/auth/token') {
-      return json(200, { success: true, message: 'Token valid', data: user('volunteer') });
+      return json(200, { success: true, message: 'Token valid', data: account });
     }
     if (pathname === '/api/checkins/schedule') {
       return json(200, { success: true, message: 'Check-in schedule', data: { timezone: FIXTURE_ZONE, schedule: FIXTURE_SCHEDULE } });
@@ -272,17 +325,65 @@ export function createFixtureFetch({ total = 47, latencyMs = 500, liveEveryMs = 
     if (method === 'POST' && pathname === '/api/checkins/verify') {
       // 42 → CHECKED_IN, 18 → NOT_CHECKED_IN, 57 → NO_SLOT, with the fixture signature;
       // any other badge → INVALID_BADGE. Number 99 → 500 (to try Retry on 4e).
+      // Check-in flow: 7 (the member of the account) and 21 → NOT_CHECKED_IN; a badge checked
+      // in through POST /api/checkins → CHECKED_IN with its activity.
       const { registrationNumber, signature } = JSON.parse(init.body || '{}');
       if (!Number.isInteger(registrationNumber) || typeof signature !== 'string' || !signature) {
         return json(422, { success: false, message: 'Validation failed', data: null });
       }
       if (registrationNumber === 99) return json(500, { success: false, message: 'Internal server error', data: null });
-      const status = { 42: 'CHECKED_IN', 18: 'NOT_CHECKED_IN', 57: 'NO_SLOT' }[registrationNumber];
+      const status = created.has(registrationNumber)
+        ? 'CHECKED_IN'
+        : { 42: 'CHECKED_IN', 18: 'NOT_CHECKED_IN', 57: 'NO_SLOT', [FIXTURE_OWN_MEMBER]: 'NOT_CHECKED_IN', [CHECKIN_FAILS]: 'NOT_CHECKED_IN' }[registrationNumber];
       const base = status && signature === FIXTURE_SIGNATURE ? verifyResults[status] : verifyResults.INVALID_BADGE;
       const data = base.member
         ? { ...base, member: { ...base.member, registrationNumber, photoUrl: `/uploads/members/fixture-${registrationNumber}.svg` } }
         : base;
+      if (base.member && created.has(registrationNumber)) {
+        data.checkIn = { ...base.checkIn, activity: created.get(registrationNumber) };
+      }
       return json(200, { success: true, message: 'Badge verified', data });
+    }
+    if (method === 'GET' && pathname === '/api/activities') {
+      // The activities of today, in pages (`offset`, `limit`), as the check-in page gets them.
+      const limit = Math.min(100, Math.max(1, Number(searchParams.get('limit')) || 10));
+      const offset = Math.max(0, Number(searchParams.get('offset')) || 0);
+      return json(200, {
+        success: true,
+        message: 'All activities',
+        data: TODAY_ACTIVITIES.slice(offset, offset + limit),
+        pagination: { offset, limit, total: TODAY_ACTIVITIES.length, hasMore: offset + limit < TODAY_ACTIVITIES.length },
+      });
+    }
+    if (method === 'POST' && pathname === '/api/checkins') {
+      // With the fixture signature: 7 (the member of the account) → 403 OWN_BADGE; 21 → 500 (to
+      // try Retry on "Cannot check in"); 42 and a badge already checked in here → 400; the
+      // inactive activity → 409; any other badge → 201, and verify then says CHECKED_IN.
+      const { registrationNumber, signature, activityId, checkOutTime } = JSON.parse(init.body || '{}');
+      if (!Number.isInteger(registrationNumber) || typeof signature !== 'string' || !Number.isInteger(activityId)) {
+        return json(422, { success: false, message: 'Validation failed', data: null });
+      }
+      if (signature !== FIXTURE_SIGNATURE) return json(400, { success: false, message: 'Invalid QR code signature', data: null });
+      if (registrationNumber === account.memberId) {
+        return json(403, { success: false, message: 'You cannot check in your own badge', code: 'OWN_BADGE', data: null });
+      }
+      if (registrationNumber === CHECKIN_FAILS) return json(500, { success: false, message: 'Internal server error', data: null });
+      const activity = TODAY_ACTIVITIES.find((item) => item.id === activityId);
+      if (!activity) return json(404, { success: false, message: 'Activity not found', data: null });
+      if (!activity.isActive) return json(409, { success: false, message: 'This activity is inactive', data: null });
+      if (registrationNumber === 42 || created.has(registrationNumber)) {
+        return json(400, { success: false, message: 'Already scanned for this half day', data: null });
+      }
+      created.set(registrationNumber, activity.name);
+      return json(201, {
+        success: true,
+        message: 'Checkin created successfully',
+        data: {
+          id: 2000 + created.size, registrationNumber, activityId, checkInTime: new Date().toISOString(), checkOutTime: checkOutTime || null, visitReason: null,
+          Member: { registrationNumber, firstName: member.firstName, lastName: member.lastName, profileImage: null },
+          Activity: { id: activity.id, name: activity.name },
+        },
+      });
     }
     const photo = pathname.match(/^\/uploads\/members\/fixture-(\d+)\.svg$/);
     if (photo) {

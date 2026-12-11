@@ -4,10 +4,17 @@
 // sign-out of the app). Cards newest first; 20 per page with the cursor of the server; the next
 // page loads 200 px before the bottom. Live check-ins (SSE) at the top, de-duplicated by id.
 // Pull to refresh reloads page 1. Floating "Scan badge" button → scanner.
+//
+// With the check-in permissions (auth.js) "Scan badge" is a split button: a tap on the chevron
+// of its right edge, or a long press (500 ms) on any part of it, opens a menu above it with
+// "Check in a member" (→ scanner in check-in mode) and "Scan badge" (→ scanner). A tap outside
+// or the Android back button closes the menu. Without the permissions there is no chevron and
+// the long press does nothing.
 
 import { go } from '../nav.js';
 import { api, describeError } from '../api.js';
-import { signOut } from '../auth.js';
+import { canCheckIn, signOut } from '../auth.js';
+import { CHECKIN_MODE } from '../checkin.js';
 import { createListStore } from '../listStore.js';
 import * as photos from '../photos.js';
 import * as schedule from '../schedule.js';
@@ -20,6 +27,7 @@ const NEAR_BOTTOM_PX = 200;
 const PULL_THRESHOLD_PX = 70;
 const PULL_MAX_PX = 100;
 const TICK_MS = 60000;
+export const LONG_PRESS_MS = 500;
 
 export const TEXTS = Object.freeze({
   empty: 'No member is checked in now.',
@@ -55,10 +63,31 @@ export function mount(root) {
     stream: null,
     tick: null,
     pull: { active: false, startY: 0, distance: 0 },
+    checkin: canCheckIn(), // the chevron and the long press of "Scan badge"
+    menuOpen: false,
+    pressTimer: null,
+    longPressed: false, // the click that ends a long press is not a tap
   };
 
   refs.signOut.addEventListener('click', () => signOut());
-  refs.scan.addEventListener('click', () => go('scanner'));
+  refs.scan.addEventListener('click', () => {
+    if (view.longPressed) return;
+    go('scanner');
+  });
+  refs.more.hidden = !view.checkin;
+  refs.fab.classList.toggle('with-more', view.checkin);
+  refs.more.addEventListener('click', () => {
+    if (view.longPressed) return;
+    setMenu(!view.menuOpen);
+  });
+  refs.fab.addEventListener('pointerdown', onPressStart);
+  for (const type of ['pointerup', 'pointerleave', 'pointercancel']) {
+    refs.fab.addEventListener(type, onPressEnd);
+  }
+  refs.fab.addEventListener('contextmenu', (event) => event.preventDefault());
+  refs.menuBackdrop.addEventListener('click', () => setMenu(false));
+  refs.menuCheckin.addEventListener('click', () => go('scanner', { mode: CHECKIN_MODE }));
+  refs.menuScan.addEventListener('click', () => go('scanner'));
   refs.stateRetry.addEventListener('click', () => loadFirst());
   refs.noticeRetry.addEventListener('click', () => loadFirst());
   refs.footerRetry.addEventListener('click', () => {
@@ -101,8 +130,16 @@ export function unmount() {
   view.mounted = false;
   view.seq++;
   stopLive();
+  clearTimeout(view.pressTimer);
   if (view.observer) view.observer.disconnect();
   view = null;
+}
+
+/** Android back button: closes the menu of "Scan badge" when it is open. */
+export function back() {
+  if (!view || !view.menuOpen) return false;
+  setMenu(false);
+  return true;
 }
 
 /** App paused: close the stream (risk K1, plan M3). */
@@ -126,6 +163,34 @@ function stopLive() {
   view.stream.stop();
   if (view.tick) clearInterval(view.tick);
   view.tick = null;
+}
+
+// ---------------------------------------------------------------- Menu of "Scan badge"
+
+function setMenu(open) {
+  if (!view) return;
+  const { refs } = view;
+  view.menuOpen = open && view.checkin;
+  refs.menu.hidden = !view.menuOpen;
+  refs.menuBackdrop.hidden = !view.menuOpen;
+  refs.fab.classList.toggle('open', view.menuOpen); // the chevron points down
+  refs.more.setAttribute('aria-expanded', String(view.menuOpen));
+}
+
+function onPressStart() {
+  if (!view) return;
+  view.longPressed = false;
+  clearTimeout(view.pressTimer);
+  if (!view.checkin) return;
+  view.pressTimer = setTimeout(() => {
+    if (!view) return;
+    view.longPressed = true;
+    setMenu(true);
+  }, LONG_PRESS_MS);
+}
+
+function onPressEnd() {
+  if (view) clearTimeout(view.pressTimer);
 }
 
 // ---------------------------------------------------------------- Data
