@@ -16,9 +16,9 @@ import { createFixtureFetch } from '../src/js/fixtures.js';
 const page = (from, count) => Array.from({ length: count }, (_, i) => ({ id: from + i, name: `Activity ${from + i}`, emoji: null }));
 const pagination = (offset, total) => ({ offset, limit: PAGE_SIZE, total, hasMore: offset + PAGE_SIZE < total });
 
-test('the request of a page: GET /api/activities?today=true&limit=10&offset=…', () => {
-  assert.equal(buildPath(ACTIVITIES_PATH, pageQuery(0)), '/api/activities?today=true&limit=10&offset=0');
-  assert.equal(buildPath(ACTIVITIES_PATH, pageQuery(20)), '/api/activities?today=true&limit=10&offset=20');
+test('the request of a page: GET /api/activities?today=true&isActive=true&limit=10&offset=…', () => {
+  assert.equal(buildPath(ACTIVITIES_PATH, pageQuery(0)), '/api/activities?today=true&isActive=true&limit=10&offset=0');
+  assert.equal(buildPath(ACTIVITIES_PATH, pageQuery(20)), '/api/activities?today=true&isActive=true&limit=10&offset=20');
 });
 
 test('activityEmoji: the emoji of the activity, or the default one of the kiosk', () => {
@@ -127,7 +127,7 @@ test('a cancelled request (the screen was left) lets the next one start', () => 
   assert.deepEqual(pagesView(pages.state), { body: 'list', footer: 'hidden' });
 });
 
-test('fixture API: 23 activities of today in pages of 10', async () => {
+test('fixture API: the 22 active activities of today in pages of 10', async () => {
   const fetchImpl = createFixtureFetch({ latencyMs: 0, liveEveryMs: 0 });
   const get = async (offset) => {
     const response = await fetchImpl(`http://x${buildPath(ACTIVITIES_PATH, pageQuery(offset))}`, { headers: { Authorization: 'Bearer fixture-token' } });
@@ -138,9 +138,9 @@ test('fixture API: 23 activities of today in pages of 10', async () => {
     const offset = pages.state.nextOffset;
     pages.start();
     const body = await get(offset);
-    assert.deepEqual(body.pagination, { offset, limit: 10, total: 23, hasMore: offset + 10 < 23 });
+    assert.deepEqual(body.pagination, { offset, limit: 10, total: 22, hasMore: offset + 10 < 22 });
     pages.addPage(body.data, body.pagination);
   }
-  assert.equal(pages.state.items.length, 23);
+  assert.equal(pages.state.items.length, 22);
   assert.equal(pages.state.nextOffset, 30);
 });

@@ -139,10 +139,10 @@ For a local build on a real phone, either build with `--api http://<computer's W
   accepts all origins);
 - verify: badge 42 → Checked in, 18 → Not checked in, 57 → No slot (with the fixture signature
   `0123456789abcdef` × 4), any other badge → Badge not recognized, 99 → HTTP 500 (to try Retry);
-- check-in: 23 activities of today (pages of 10); badge 18 → the two steps, then "Checked in",
+- check-in: 22 active activities of today (pages of 10); badge 18 → the two steps, then "Checked in",
   and the same badge again → "Already checked in"; badge 7 (the member of the account) → "This
   is your badge"; badge 21 → "Cannot check in" (HTTP 500 on the check-in); the activity "Old
-  workshop (inactive)" is refused by the fake API;
+  workshop (inactive)" is not in the list, and the fake API refuses it;
 - the camera is not available. With a local build config the scanner shows the "simulate a
   scan" box (in check-in mode: the outcomes of the check-in flow); from the browser console a
   code can be sent with

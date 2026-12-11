@@ -3,7 +3,7 @@
 // Header: back arrow (→ scanner in check-in mode, as the Android back button), "Check in",
 // "1 of 2". The member of the verified badge, then the activities of the check-in page, one
 // card per activity; one is selected at a time, none at arrival. The pages of
-// GET /api/activities?today=true&limit=10&offset=… load one after the other when the bottom of
+// GET /api/activities?today=true&isActive=true&limit=10&offset=… load one after the other when the bottom of
 // the list is reached (activityPages.js). "Next" stays at the bottom, outside the scrolling
 // list, disabled until an activity is selected → step 2. FLAG_SECURE is on while the screen is
 // shown, as on the result screen.

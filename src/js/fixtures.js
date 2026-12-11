@@ -175,7 +175,7 @@ const ACTIVITIES = [{ id: 3, name: 'Robotics' }, { id: 5, name: 'Coding club' },
 export const FIXTURE_OWN_MEMBER = 7;
 const CHECKIN_FAILS = 21;
 
-/** The activities of GET /api/activities?today=true: 23, so three pages of 10. */
+/** The activities of GET /api/activities?today=true: 23, one of them inactive, so three pages of 10. */
 const TODAY_ACTIVITIES = [
   ['Robotics', '🤖'], ['Coding club', '💻'], ['English Club', '🗣️'], ['Library', '📚'], ['Homework', null],
   ['3D printing', '🖨️'], ['Chess', '♟️'], ['Board games', '🎲'], ['Movie', '🎬'], ['Music', '🎵'],
@@ -348,11 +348,13 @@ export function createFixtureFetch({ total = 47, latencyMs = 500, liveEveryMs = 
       // The activities of today, in pages (`offset`, `limit`), as the check-in page gets them.
       const limit = Math.min(100, Math.max(1, Number(searchParams.get('limit')) || 10));
       const offset = Math.max(0, Number(searchParams.get('offset')) || 0);
+      // `isActive=true` (what the app sends) leaves the deactivated activities out, as the server does.
+      const list = searchParams.get('isActive') === 'true' ? TODAY_ACTIVITIES.filter((a) => a.isActive) : TODAY_ACTIVITIES;
       return json(200, {
         success: true,
         message: 'All activities',
-        data: TODAY_ACTIVITIES.slice(offset, offset + limit),
-        pagination: { offset, limit, total: TODAY_ACTIVITIES.length, hasMore: offset + limit < TODAY_ACTIVITIES.length },
+        data: list.slice(offset, offset + limit),
+        pagination: { offset, limit, total: list.length, hasMore: offset + limit < list.length },
       });
     }
     if (method === 'POST' && pathname === '/api/checkins') {

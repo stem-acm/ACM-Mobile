@@ -1,5 +1,5 @@
 // The activities of step 1 "Purpose of visit": the pages of
-// GET /api/activities?today=true&limit=10&offset=… and what the screen shows for them. Pure.
+// GET /api/activities?today=true&isActive=true&limit=10&offset=… and what the screen shows for them. Pure.
 //
 // The server gives the activities of the check-in page in the order of the kiosk, with
 // `pagination: { offset, limit, total, hasMore }`. A page that arrives twice, or an activity
@@ -13,7 +13,8 @@ export const DEFAULT_EMOJI = '😊';
 
 /** The query of the page that starts at `offset`. */
 export function pageQuery(offset) {
-  return { today: true, limit: PAGE_SIZE, offset };
+  // `isActive`: as the kiosk, the list has no deactivated activity.
+  return { today: true, isActive: true, limit: PAGE_SIZE, offset };
 }
 
 /** The emoji shown for an activity. */
