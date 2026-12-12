@@ -102,13 +102,74 @@ test('back table of the plan (M3)', () => {
   assert.deepEqual({ ...BACK_TARGETS }, {
     result: 'list',
     scanner: 'list',
+    checkinActivity: 'scanner',
+    checkinTime: 'checkinActivity',
+    myCard: 'list',
     list: null,
     login: null,
     accessDenied: null,
   });
 });
 
-for (const [from, to] of [['result', 'list'], ['scanner', 'list']]) {
+test('the screens of the app', () => {
+  assert.deepEqual(SCREENS, ['login', 'accessDenied', 'list', 'scanner', 'result', 'checkinActivity', 'checkinTime', 'myCard']);
+});
+
+test('back gives the params of backParams to the target', async () => {
+  const log = [];
+  const router = createRouter({
+    root: fakeRoot(),
+    screens: fakeScreens(log, {
+      checkinActivity: { backParams: () => ({ mode: 'checkin' }) },
+      checkinTime: { backParams: () => ({ activity: { id: 3 } }) },
+    }),
+  });
+  await router.go('checkinTime');
+  assert.equal(await router.back(), true);
+  assert.equal(router.current, 'checkinActivity');
+  assert.deepEqual(router.params, { activity: { id: 3 } });
+  assert.equal(await router.back(), true);
+  assert.equal(router.current, 'scanner');
+  assert.deepEqual(router.params, { mode: 'checkin' });
+  assert.equal(await router.back(), true);
+  assert.equal(router.current, 'list');
+  assert.deepEqual(router.params, {});
+});
+
+test('a screen that uses the back button itself stays (the menu of the list)', async () => {
+  const log = [];
+  let menuOpen = true;
+  const router = createRouter({
+    root: fakeRoot(),
+    screens: fakeScreens(log, {
+      list: { back: () => (menuOpen ? ((menuOpen = false), true) : false) },
+      scanner: { back: () => false },
+    }),
+  });
+  await router.go('list');
+  assert.equal(await router.back(), true); // closes the menu
+  assert.equal(router.current, 'list');
+  assert.equal(log.filter((e) => e[0] === 'unmount').length, 0);
+  assert.equal(await router.back(), false); // leaves the app
+  await router.go('scanner');
+  assert.equal(await router.back(), true);
+  assert.equal(router.current, 'list');
+});
+
+test('an error in back() of a screen is reported and the back table is used', async () => {
+  const errors = [];
+  const router = createRouter({
+    root: fakeRoot(),
+    screens: fakeScreens([], { scanner: { back: () => { throw new Error('menu'); } } }),
+    onError: (error, phase, name) => errors.push(`${phase}:${name}:${error.message}`),
+  });
+  await router.go('scanner');
+  assert.equal(await router.back(), true);
+  assert.equal(router.current, 'list');
+  assert.deepEqual(errors, ['back:scanner:menu']);
+});
+
+for (const [from, to] of [['result', 'list'], ['scanner', 'list'], ['checkinActivity', 'scanner'], ['checkinTime', 'checkinActivity'], ['myCard', 'list']]) {
   test(`back from ${from} goes to ${to}`, async () => {
     const router = createRouter({ root: fakeRoot(), screens: fakeScreens([]) });
     await router.go(from);
